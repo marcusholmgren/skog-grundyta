@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { evaluateThinning, type ThinningStatus } from '#lib/forestry/thinning.ts';
 	import type { BafFactor, GpsFix, Species } from '#lib/types.ts';
 
 	interface Props {
@@ -30,14 +31,68 @@
 	let dominantHeight = $state(15.5);
 	let saved = $state(false);
 
-	// Placeholder thinning assessment derived from measured basal area & dominant height
-	let thinningLimit = $derived(species === 'tall' ? 23 : 25);
-	let targetBasalArea = $derived(species === 'tall' ? 18 : 20);
-	let needsThinning = $derived(basalArea >= thinningLimit);
+	const STATUS_STYLES: Record<
+		ThinningStatus,
+		{ box: string; dot: string; title: string; needle: string }
+	> = {
+		no_thinning: {
+			box: 'bg-emerald-500/15 border-emerald-400/40',
+			dot: 'bg-emerald-400 shadow-glow-emerald',
+			title: 'text-emerald-400',
+			needle: 'bg-emerald-400'
+		},
+		approaching: {
+			box: 'bg-amber-400/15 border-amber-400/40',
+			dot: 'bg-amber-400',
+			title: 'text-amber-300',
+			needle: 'bg-amber-400'
+		},
+		thinning_needed: {
+			box: 'bg-orange-500/20 border-orange-500/50',
+			dot: 'bg-orange-500 shadow-glow-amber',
+			title: 'text-orange-400',
+			needle: 'bg-orange-500 shadow-glow-amber'
+		},
+		too_young: {
+			box: 'bg-sky-500/15 border-sky-400/40',
+			dot: 'bg-sky-400',
+			title: 'text-sky-300',
+			needle: 'bg-sky-400'
+		},
+		mature_review: {
+			box: 'bg-sky-500/15 border-sky-400/40',
+			dot: 'bg-sky-400',
+			title: 'text-sky-300',
+			needle: 'bg-sky-400'
+		}
+	};
+
+	let assessment = $derived(
+		evaluateThinning({
+			species,
+			dominantHeightM: dominantHeight,
+			basalArea
+		})
+	);
+
+	let statusStyle = $derived(STATUS_STYLES[assessment.status]);
 	let estimatedVolume = $derived(Math.round(basalArea * (dominantHeight * 0.49)));
-	let needlePercent = $derived(Math.min(100, Math.max(0, (basalArea / 32) * 100)));
-	let targetPercent = $derived((targetBasalArea / 32) * 100);
-	let limitPercent = $derived((thinningLimit / 32) * 100);
+
+	let targetPercent = $derived(
+		Math.min(100, Math.max(0, (assessment.targetBasalArea / assessment.gaugeScaleMax) * 100))
+	);
+	let approachingStartPercent = $derived(
+		Math.min(
+			100,
+			Math.max(0, ((assessment.maxBasalArea - 2.0) / assessment.gaugeScaleMax) * 100)
+		)
+	);
+	let limitPercent = $derived(
+		Math.min(100, Math.max(0, (assessment.maxBasalArea / assessment.gaugeScaleMax) * 100))
+	);
+	let needlePercent = $derived(
+		Math.min(100, Math.max(0, (assessment.measuredBasalArea / assessment.gaugeScaleMax) * 100))
+	);
 
 	function adjustHeight(delta: number) {
 		const next = Math.min(35, Math.max(5, +(dominantHeight + delta).toFixed(1)));
@@ -46,6 +101,7 @@
 
 	function handleSave() {
 		saved = true;
+		console.info('Saved plot assessment:', assessment);
 		onSavePlot(dominantHeight);
 		setTimeout(() => {
 			saved = false;
@@ -205,75 +261,83 @@
 				/>
 			</section>
 
-			<!-- Section 3: Placeholder Thinning Status Banner & Gallringsmall Gauge -->
+			<!-- Section 3: Live Thinning Status Banner & Gallringsmall Gauge -->
 			<section class="bg-surface-container border border-white/10 rounded-xl p-3.5 shadow-md flex flex-col gap-2.5">
-				<div
-					class="flex items-center gap-2.5 p-2.5 rounded-lg border {needsThinning
-						? 'bg-primary-container/15 border-primary-container/40'
-						: 'bg-secondary/10 border-secondary/30'}"
-				>
-					<span
-						class="w-2.5 h-2.5 rounded-full shrink-0 {needsThinning
-							? 'bg-primary-container shadow-glow-amber'
-							: 'bg-secondary shadow-glow-emerald'}"
-					></span>
-					<div class="flex flex-col">
-						<span
-							class="font-mono text-xs uppercase font-bold {needsThinning
-								? 'text-primary-container'
-								: 'text-secondary'}"
-						>
-							{needsThinning
-								? 'GALLRINGSBEHOV IDENTIFIERAT (PLATSHÅLLARE)'
-								: 'INOM GALLRINGSMALL (PLATSHÅLLARE)'}
-						</span>
-						<span class="font-mono text-[10px] text-slate-300 tabular-nums">
-							{needsThinning
-								? `Över riktvärde ${thinningLimit} m²/ha vid ${dominantHeight.toFixed(1)} m`
-								: `Under gallringsgräns ${thinningLimit} m²/ha — avvakta`}
-						</span>
+				<div class="flex items-start gap-2.5 p-2.5 rounded-lg border {statusStyle.box}">
+					<span class="w-2.5 h-2.5 mt-1 rounded-full shrink-0 {statusStyle.dot}"></span>
+					<div class="flex flex-col gap-1 min-w-0">
+						<div class="flex items-center justify-between gap-2 flex-wrap">
+							<span class="font-mono text-xs uppercase font-bold {statusStyle.title}">
+								{assessment.badgeText}
+							</span>
+							{#if assessment.recommendedRemovalM2 > 0}
+								<span
+									class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-950/60 text-white tabular-nums"
+								>
+									Uttag ~{assessment.recommendedRemovalPercent}% ({assessment.recommendedRemovalM2.toFixed(1)} m²/ha)
+								</span>
+							{/if}
+						</div>
+						<p class="text-xs leading-relaxed text-slate-200 tabular-nums">
+							{assessment.recommendationText}
+						</p>
 					</div>
 				</div>
 
-				<!-- Gallringsmall Gauge Bar (0–32 m²/ha) -->
-				<div class="flex flex-col gap-1 w-full pt-1">
+				<!-- Gallringsmall Gauge Bar (0 to assessment.gaugeScaleMax m²/ha) -->
+				<div class="flex flex-col gap-1.5 w-full pt-1">
 					<div class="relative w-full h-6 flex items-center">
 						<div class="w-full h-2.5 rounded-full flex overflow-hidden bg-surface-container-lowest">
-							<div class="h-full bg-secondary-container/45" style:width="{limitPercent}%"></div>
 							<div
-								class="h-full bg-primary-container/45"
-								style:width="{100 - limitPercent}%"
+								class="h-full bg-emerald-500/35 transition-[width] duration-200"
+								style:width="{approachingStartPercent}%"
+							></div>
+							<div
+								class="h-full bg-amber-400/40 transition-[width] duration-200"
+								style:width="{Math.max(0, limitPercent - approachingStartPercent)}%"
+							></div>
+							<div
+								class="h-full bg-orange-500/45 transition-[width] duration-200"
+								style:width="{Math.max(0, 100 - limitPercent)}%"
 							></div>
 						</div>
 
-						<!-- Target Pin -->
+						<!-- 1. Target Post-Thinning Marker (G_target) -->
 						<div
-							class="absolute top-0 bottom-0 w-0.5 bg-secondary pointer-events-none"
+							class="absolute top-0 bottom-0 w-0.5 bg-emerald-400 pointer-events-none transition-[left] duration-200"
 							style:left="{targetPercent}%"
+							title="Målgrundyta {assessment.targetBasalArea.toFixed(1)} m²/ha"
 						></div>
 
-						<!-- Limit Pin -->
+						<!-- 2. Upper Thinning Threshold Marker (G_max) -->
 						<div
-							class="absolute top-0 bottom-0 w-0.5 bg-slate-400 pointer-events-none"
+							class="absolute top-0 bottom-0 w-0.5 bg-slate-200 pointer-events-none transition-[left] duration-200"
 							style:left="{limitPercent}%"
+							title="Gallringsgräns {assessment.maxBasalArea.toFixed(1)} m²/ha"
 						></div>
 
-						<!-- Current Needle -->
+						<!-- 3. Current Measured Basal Area Needle (G) -->
 						<div
 							class="absolute -top-0.5 bottom-0 flex flex-col items-center -translate-x-1/2 pointer-events-none transition-[left] duration-200"
 							style:left="{needlePercent}%"
 						>
-							<span class="w-3 h-3 rounded-full bg-primary-container shadow-glow-amber"></span>
-							<div class="w-0.5 h-3 bg-primary-container"></div>
+							<span class="w-3 h-3 rounded-full {statusStyle.needle}"></span>
+							<div class="w-0.5 h-3 {statusStyle.needle}"></div>
 						</div>
 					</div>
 
 					<div class="flex justify-between font-mono text-[10px] text-slate-400 tabular-nums">
 						<span>0</span>
-						<span class="text-secondary">Mål {targetBasalArea}</span>
-						<span>Gräns {thinningLimit}</span>
-						<span class="text-primary-container font-bold">Nu {basalArea.toFixed(1)}</span>
-						<span>32</span>
+						<span class="text-emerald-400">
+							Mål {assessment.targetBasalArea.toFixed(1)}
+						</span>
+						<span class="text-slate-200">
+							Gräns {assessment.maxBasalArea.toFixed(1)}
+						</span>
+						<span class="{statusStyle.title} font-bold">
+							Nu {assessment.measuredBasalArea.toFixed(1)}
+						</span>
+						<span>{assessment.gaugeScaleMax}</span>
 					</div>
 				</div>
 			</section>
