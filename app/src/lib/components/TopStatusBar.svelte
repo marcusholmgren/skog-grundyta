@@ -1,8 +1,9 @@
 <script lang="ts">
-	import type { BafFactor, GpsFix, Species } from '#lib/types.ts';
+	import type { GpsReading } from '#lib/sensors/geolocation.svelte.ts';
+	import type { BafFactor, Species } from '#lib/types.ts';
 
 	interface Props {
-		gps: GpsFix;
+		gps: GpsReading;
 		tiltDegrees?: number;
 		species: Species;
 		baf: BafFactor;
@@ -11,6 +12,8 @@
 		onCalibrate: () => void;
 		/** When false, the calibration button shows a subtle attention marker. */
 		isCalibrated?: boolean;
+		savedPlotCount: number;
+		onOpenSavedPlots: () => void;
 	}
 
 	let {
@@ -21,10 +24,64 @@
 		onSpeciesChange,
 		onBafChange,
 		onCalibrate,
-		isCalibrated = true
+		isCalibrated = true,
+		savedPlotCount,
+		onOpenSavedPlots
 	}: Props = $props();
 
 	let isLevel = $derived(Math.abs(tiltDegrees) <= 1.5);
+
+	/** A fix older than this is shown as stale (watch gone quiet, e.g. under canopy). */
+	const STALE_AFTER_MS = 30_000;
+
+	// Coarse clock so fix age updates without new GPS events.
+	let now = $state(Date.now());
+	$effect(() => {
+		const id = setInterval(() => (now = Date.now()), 5000);
+		return () => clearInterval(id);
+	});
+
+	let fixAgeMs = $derived(gps.lastUpdatedAt === null ? null : Math.max(0, now - gps.lastUpdatedAt));
+	let isStale = $derived(fixAgeMs !== null && fixAgeMs > STALE_AFTER_MS);
+
+	type Tone = 'good' | 'fair' | 'poor' | 'searching' | 'off';
+	let gpsTone = $derived.by((): Tone => {
+		if (gps.status === 'active' && gps.accuracyM !== null) {
+			if (isStale) return 'poor';
+			return gps.accuracyM <= 5 ? 'good' : gps.accuracyM <= 15 ? 'fair' : 'poor';
+		}
+		return gps.status === 'initializing' ? 'searching' : 'off';
+	});
+
+	const TONE_CLASSES: Record<Tone, { dot: string; ping: string | null; text: string }> = {
+		good: { dot: 'bg-emerald-500 shadow-glow-emerald', ping: 'bg-emerald-400', text: 'text-emerald-400' },
+		fair: { dot: 'bg-amber-400', ping: 'bg-amber-300', text: 'text-amber-300' },
+		poor: { dot: 'bg-orange-500', ping: null, text: 'text-orange-400' },
+		searching: { dot: 'bg-amber-450', ping: 'bg-amber-450', text: 'text-amber-300' },
+		off: { dot: 'bg-red-500', ping: null, text: 'text-red-300' }
+	};
+	let tone = $derived(TONE_CLASSES[gpsTone]);
+
+	let staleLabel = $derived.by(() => {
+		if (!isStale || fixAgeMs === null) return null;
+		const s = Math.round(fixAgeMs / 1000);
+		return s < 120 ? `${s} s` : `${Math.round(s / 60)} min`;
+	});
+
+	let gpsAriaLabel = $derived.by(() => {
+		switch (gps.status) {
+			case 'active':
+				return `GPS-position, noggrannhet ${Math.round(gps.accuracyM ?? 0)} meter${staleLabel ? `, senast uppdaterad för ${staleLabel} sedan` : ''}`;
+			case 'initializing':
+				return 'Söker GPS-position';
+			case 'denied':
+				return 'Platsåtkomst nekad';
+			case 'unavailable':
+				return 'GPS-position saknas';
+			default:
+				return 'GPS-fel';
+		}
+	});
 </script>
 
 <header
@@ -37,18 +94,35 @@
 		<div
 			class="hud-backdrop bg-nordic-panel border border-nordic-border px-2.5 py-1 rounded-full flex items-center gap-2 shadow-lg min-w-0"
 			data-purpose="gps-status"
+			role="status"
+			aria-label={gpsAriaLabel}
 		>
-			<span class="relative flex h-2 w-2 shrink-0">
-				<span
-					class="animate-ping-slow absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"
-				></span>
-				<span
-					class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500 shadow-glow-emerald"
-				></span>
+			<span class="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+				{#if tone.ping}
+					<span
+						class="animate-ping-slow absolute inline-flex h-full w-full rounded-full opacity-75 {tone.ping}"
+					></span>
+				{/if}
+				<span class="relative inline-flex rounded-full h-2 w-2 {tone.dot}"></span>
 			</span>
-			<span class="font-mono text-[11px] font-semibold tracking-tight text-emerald-400 tabular-nums truncate">
-				GPS ±{gps.accuracyMeters}m
-				<span class="text-slate-400 font-normal">• {gps.lat.toFixed(2)}°N</span>
+			<span
+				class="font-mono text-[11px] font-semibold tracking-tight tabular-nums truncate {tone.text}"
+				aria-hidden="true"
+			>
+				{#if gps.status === 'active' && gps.accuracyM !== null && gps.latitude !== null}
+					GPS ±{Math.round(gps.accuracyM)}m
+					<span class="text-slate-400 font-normal">
+						• {staleLabel ? `${staleLabel} sedan` : `${gps.latitude.toFixed(4)}°N`}
+					</span>
+				{:else if gps.status === 'initializing'}
+					GPS <span class="text-slate-400 font-normal">söker…</span>
+				{:else if gps.status === 'denied'}
+					GPS nekad
+				{:else if gps.status === 'unavailable'}
+					GPS saknas
+				{:else}
+					GPS-fel
+				{/if}
 			</span>
 		</div>
 
@@ -191,5 +265,32 @@
 				BAF 2
 			</button>
 		</div>
+
+		<!-- Saved Plots (offline) -->
+		<button
+			type="button"
+			onclick={onOpenSavedPlots}
+			aria-label="Provytor ({savedPlotCount})"
+			title="Sparade provytor ({savedPlotCount})"
+			class="hud-backdrop bg-nordic-panel border border-nordic-border hover:border-amber-450/60 self-stretch px-2 rounded-xl flex flex-col items-center justify-center leading-none shadow-md text-slate-200 hover:text-amber-450 transition active:scale-95 cursor-pointer"
+		>
+			<span class="flex items-center gap-1">
+				<svg
+					class="w-3.5 h-3.5 text-amber-450"
+					fill="none"
+					stroke="currentColor"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					stroke-width="2"
+					viewBox="0 0 24 24"
+					aria-hidden="true"
+				>
+					<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"></path>
+					<circle cx="12" cy="9.5" r="2.5"></circle>
+				</svg>
+				<span class="font-mono text-xs font-bold tabular-nums">{savedPlotCount}</span>
+			</span>
+			<span class="font-mono text-[8px] uppercase tracking-wider text-slate-400 mt-0.5">Ytor</span>
+		</button>
 	</div>
 </header>

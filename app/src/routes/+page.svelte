@@ -6,26 +6,38 @@
 	import ControlDeck from '#lib/components/ControlDeck.svelte';
 	import RelascopeReticle from '#lib/components/RelascopeReticle.svelte';
 	import ResultBottomSheet from '#lib/components/ResultBottomSheet.svelte';
+	import SavedPlotsModal from '#lib/components/SavedPlotsModal.svelte';
 	import TopStatusBar from '#lib/components/TopStatusBar.svelte';
 	import { LensCalibration, type CalibrationMethod } from '#lib/forestry/calibration.svelte.ts';
 	import { resolveFrame, reticleGapPx, type ViewGeometry } from '#lib/forestry/optics.ts';
 	import { CompassSensor } from '#lib/sensors/compass.svelte.ts';
+	import { GeolocationService } from '#lib/sensors/geolocation.svelte.ts';
 	import { normalizeDeg } from '#lib/sensors/heading.ts';
-	import type { BafFactor, GpsFix, Species } from '#lib/types.ts';
+	import { downloadPlots, type ExportFormat } from '#lib/storage/exportPlots.ts';
+	import { PlotStore } from '#lib/storage/plotStore.svelte.ts';
+	import { newPlotId, type SavedPlot } from '#lib/storage/plotsDb.ts';
+	import type { BafFactor, SavePlotInput, Species } from '#lib/types.ts';
 
 	const camera = new CameraFeed();
 	const calibration = new LensCalibration();
 	const compass = new CompassSensor();
+	const gps = new GeolocationService();
+	const plotStore = new PlotStore();
 
 	onMount(() => {
 		calibration.load();
 		compass.start();
+		gps.start();
+		void plotStore.load();
 		void camera.start();
 		return () => {
 			camera.stop();
 			compass.destroy();
+			gps.stop();
 		};
 	});
+
+	let savedPlotsOpen = $state(false);
 
 	/** Dev-slider / arrow-key heading, only used while the compass is simulated. */
 	let devHeading = $state(0);
@@ -59,13 +71,6 @@
 	);
 
 	let calibrationOpen = $state(false);
-
-	// Mocked GPS (wired to Geolocation in Step 4)
-	const gpsFix: GpsFix = {
-		accuracyMeters: 3,
-		lat: 64.62,
-		lon: 20.95
-	};
 
 	let species = $state<Species>('tall');
 	let baf = $state<BafFactor>(1);
@@ -120,10 +125,60 @@
 		showToast('Ny mätning påbörjad');
 	}
 
-	function handleSavePlot(dominantHeight: number) {
-		showToast(
-			`Provyta sparad: ${basalArea.toFixed(1)} m²/ha • H100 ${dominantHeight.toFixed(1)} m`
-		);
+	async function handleSavePlot({ dominantHeightM, assessment, note }: SavePlotInput): Promise<boolean> {
+		const fix = gps.fixForPlot();
+		const plot: SavedPlot = {
+			id: newPlotId(),
+			createdAt: new Date().toISOString(),
+			latitude: fix?.latitude ?? null,
+			longitude: fix?.longitude ?? null,
+			gpsAccuracyM: fix?.accuracyM ?? null,
+			species,
+			baf,
+			treeCount,
+			basalAreaM2Ha: basalArea,
+			dominantHeightM,
+			assessment,
+			...(note ? { note } : {})
+		};
+		try {
+			await plotStore.add(plot);
+		} catch (err) {
+			console.error('Failed to save plot', err);
+			showToast('Kunde inte spara provytan – försök igen');
+			return false;
+		}
+		// Ready for the next plot.
+		countedSpeciesHistory = [];
+		compass.resetSweep();
+		showResults = false;
+		showToast(fix ? 'Provyta sparad offline' : 'Provyta sparad offline (utan GPS)');
+		return true;
+	}
+
+	function handleExport(format: ExportFormat) {
+		try {
+			const filename = downloadPlots(plotStore.plots, format);
+			showToast(`Exporterar ${filename}`);
+		} catch (err) {
+			console.error('Export failed', err);
+			showToast('Exporten misslyckades');
+		}
+	}
+
+	async function handleDeletePlot(id: string) {
+		try {
+			await plotStore.remove(id);
+			showToast('Provyta borttagen');
+		} catch (err) {
+			console.error('Failed to delete plot', err);
+			showToast('Kunde inte ta bort provytan');
+		}
+	}
+
+	function openSavedPlots() {
+		showResults = false;
+		savedPlotsOpen = true;
 	}
 
 	function handleCalibrate() {
@@ -143,7 +198,7 @@
 	}
 
 	function handleKeydown(event: KeyboardEvent) {
-		if (showResults || calibrationOpen || !compass.isSimulated) return;
+		if (showResults || calibrationOpen || savedPlotsOpen || !compass.isSimulated) return;
 		if (event.key === 'ArrowRight') {
 			event.preventDefault();
 			setDevHeading(normalizeDeg(devHeading + 10));
@@ -293,7 +348,7 @@
 
 		<!-- Top HUD Status Bar -->
 		<TopStatusBar
-			gps={gpsFix}
+			{gps}
 			tiltDegrees={0.2}
 			{species}
 			{baf}
@@ -301,6 +356,8 @@
 			onBafChange={(next: BafFactor) => (baf = next)}
 			onCalibrate={handleCalibrate}
 			isCalibrated={calibration.isCalibrated}
+			savedPlotCount={plotStore.count}
+			onOpenSavedPlots={openSavedPlots}
 		/>
 
 		<!-- Center Optical Viewfinder HUD -->
@@ -397,10 +454,22 @@
 			{species}
 			{baf}
 			sweepAngle={compass.sweepProgressDeg}
-			gps={gpsFix}
+			{gps}
 			onNewMeasurement={handleNewMeasurement}
 			onSavePlot={handleSavePlot}
 			onClose={() => (showResults = false)}
 		/>
+
+		<!-- Saved Plots Drawer (offline, IndexedDB) -->
+		{#if savedPlotsOpen}
+			<SavedPlotsModal
+				plots={plotStore.plots}
+				loaded={plotStore.loaded}
+				error={plotStore.error}
+				onDelete={handleDeletePlot}
+				onExport={handleExport}
+				onClose={() => (savedPlotsOpen = false)}
+			/>
+		{/if}
 	</div>
 </div>

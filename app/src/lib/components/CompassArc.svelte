@@ -264,9 +264,10 @@
 			</div>
 		{:else if permissionState === 'denied'}
 			<span
-				class="hud-backdrop bg-slate-900/80 border border-amber-450/40 rounded-full px-3 py-0.5 font-mono text-[10px] text-amber-300"
+				class="hud-backdrop bg-slate-900/80 border border-amber-450/40 rounded-full px-3 py-0.5 font-mono text-[10px] text-amber-300 whitespace-nowrap"
+				title="Kompassåtkomst nekad – simulerat läge"
 			>
-				Kompass nekad – simulerat läge
+				Kompass nekad
 			</span>
 		{/if}
 
@@ -275,9 +276,9 @@
 			class="hud-backdrop bg-slate-900/80 border border-slate-700/60 rounded-full px-3 py-0.5 flex items-center gap-1.5 shadow"
 		>
 			<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-			<span class="font-mono text-[10px] text-slate-200 tabular-nums">
+			<span class="font-mono text-[10px] text-slate-200 tabular-nums whitespace-nowrap">
 				Lutning: <strong class="text-white">+{slopeDegrees.toFixed(1)}°</strong>
-				{isSweepComplete ? '' : '(Auto-kompenserad)'}
+				{isSweepComplete || permissionState === 'denied' ? '' : '(Auto-kompenserad)'}
 			</span>
 		</div>
 	</div>

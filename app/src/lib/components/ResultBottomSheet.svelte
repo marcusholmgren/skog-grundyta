@@ -1,6 +1,10 @@
 <script lang="ts">
-	import { evaluateThinning, type ThinningStatus } from '#lib/forestry/thinning.ts';
-	import type { BafFactor, GpsFix, Species } from '#lib/types.ts';
+	import { evaluateThinning } from '#lib/forestry/thinning.ts';
+	import { THINNING_STATUS_STYLES } from '#lib/forestry/thinningStyles.ts';
+	import type { GpsReading } from '#lib/sensors/geolocation.svelte.ts';
+	import type { BafFactor, SavePlotInput, Species } from '#lib/types.ts';
+
+	const NOTE_MAX_LENGTH = 140;
 
 	interface Props {
 		open: boolean;
@@ -9,9 +13,10 @@
 		species: Species;
 		baf: BafFactor;
 		sweepAngle: number;
-		gps: GpsFix;
+		gps: GpsReading;
 		onNewMeasurement: () => void;
-		onSavePlot: (dominantHeight: number) => void;
+		/** Resolves `true` once the plot is stored; the sheet then clears the note. */
+		onSavePlot: (input: SavePlotInput) => Promise<boolean>;
 		onClose: () => void;
 	}
 
@@ -29,43 +34,22 @@
 	}: Props = $props();
 
 	let dominantHeight = $state(15.5);
-	let saved = $state(false);
+	let note = $state('');
+	let saving = $state(false);
 
-	const STATUS_STYLES: Record<
-		ThinningStatus,
-		{ box: string; dot: string; title: string; needle: string }
-	> = {
-		no_thinning: {
-			box: 'bg-emerald-500/15 border-emerald-400/40',
-			dot: 'bg-emerald-400 shadow-glow-emerald',
-			title: 'text-emerald-400',
-			needle: 'bg-emerald-400'
-		},
-		approaching: {
-			box: 'bg-amber-400/15 border-amber-400/40',
-			dot: 'bg-amber-400',
-			title: 'text-amber-300',
-			needle: 'bg-amber-400'
-		},
-		thinning_needed: {
-			box: 'bg-orange-500/20 border-orange-500/50',
-			dot: 'bg-orange-500 shadow-glow-amber',
-			title: 'text-orange-400',
-			needle: 'bg-orange-500 shadow-glow-amber'
-		},
-		too_young: {
-			box: 'bg-sky-500/15 border-sky-400/40',
-			dot: 'bg-sky-400',
-			title: 'text-sky-300',
-			needle: 'bg-sky-400'
-		},
-		mature_review: {
-			box: 'bg-sky-500/15 border-sky-400/40',
-			dot: 'bg-sky-400',
-			title: 'text-sky-300',
-			needle: 'bg-sky-400'
+	let gpsLabel = $derived.by(() => {
+		if (gps.status === 'active' && gps.latitude !== null && gps.longitude !== null) {
+			return `${gps.latitude.toFixed(4)}°N, ${gps.longitude.toFixed(4)}°E`;
 		}
-	};
+		if (gps.status === 'initializing') return 'Söker GPS…';
+		if (gps.status === 'denied') return 'GPS nekad';
+		return 'Ingen GPS';
+	});
+	let saveSubtitle = $derived(
+		gps.status === 'active' && gps.accuracyM !== null
+			? `Offline • GPS ±${Math.round(gps.accuracyM)} m`
+			: 'Offline • utan GPS-position'
+	);
 
 	let assessment = $derived(
 		evaluateThinning({
@@ -75,7 +59,7 @@
 		})
 	);
 
-	let statusStyle = $derived(STATUS_STYLES[assessment.status]);
+	let statusStyle = $derived(THINNING_STATUS_STYLES[assessment.status]);
 	let estimatedVolume = $derived(Math.round(basalArea * (dominantHeight * 0.49)));
 
 	let targetPercent = $derived(
@@ -99,13 +83,19 @@
 		dominantHeight = next;
 	}
 
-	function handleSave() {
-		saved = true;
-		console.info('Saved plot assessment:', assessment);
-		onSavePlot(dominantHeight);
-		setTimeout(() => {
-			saved = false;
-		}, 1800);
+	async function handleSave() {
+		if (saving) return;
+		saving = true;
+		try {
+			const ok = await onSavePlot({
+				dominantHeightM: dominantHeight,
+				assessment,
+				note: note.trim().slice(0, NOTE_MAX_LENGTH)
+			});
+			if (ok) note = '';
+		} finally {
+			saving = false;
+		}
 	}
 </script>
 
@@ -166,7 +156,7 @@
 					</span>
 					<span class="text-slate-600">•</span>
 					<span class="text-slate-400 tabular-nums whitespace-nowrap">
-						{gps.lat.toFixed(2)}°N, {gps.lon.toFixed(2)}°E
+						{gpsLabel}
 					</span>
 				</div>
 			</div>
@@ -342,7 +332,32 @@
 				</div>
 			</section>
 
-			<!-- Section 4: Bottom Actions ("Ny mätning" / "Spara provyta") -->
+			<!-- Section 4: Optional Field Note -->
+			<section class="flex flex-col gap-1">
+				<div class="flex items-center justify-between">
+					<label
+						for="plot-note"
+						class="font-mono text-[10px] uppercase tracking-wider text-slate-400"
+					>
+						Anteckning <span class="normal-case text-slate-500">(valfri)</span>
+					</label>
+					<span class="font-mono text-[10px] text-slate-500 tabular-nums">
+						{note.length}/{NOTE_MAX_LENGTH}
+					</span>
+				</div>
+				<input
+					id="plot-note"
+					type="text"
+					bind:value={note}
+					maxlength={NOTE_MAX_LENGTH}
+					placeholder="T.ex. Sydsluttning, gallringsmoget"
+					autocomplete="off"
+					enterkeyhint="done"
+					class="h-10 w-full rounded-lg bg-surface-container border border-white/10 focus:border-amber-450 focus:ring-amber-450 px-3 text-sm text-white placeholder:text-slate-500 select-text"
+				/>
+			</section>
+
+			<!-- Section 5: Bottom Actions ("Ny mätning" / "Spara provyta") -->
 			<footer class="grid grid-cols-12 gap-2 pt-1">
 				<button
 					type="button"
@@ -355,14 +370,15 @@
 				<button
 					type="button"
 					onclick={handleSave}
-					class="col-span-8 h-13 bg-secondary-container hover:bg-secondary text-on-secondary-container rounded-xl flex items-center justify-between px-4 shadow-lg shadow-glow-emerald active:scale-98 transition cursor-pointer"
+					disabled={saving}
+					class="col-span-8 disabled:opacity-60 h-13 bg-secondary-container hover:bg-secondary text-on-secondary-container rounded-xl flex items-center justify-between px-4 shadow-lg shadow-glow-emerald active:scale-98 transition cursor-pointer"
 				>
 					<div class="flex flex-col text-left leading-tight">
 						<span class="text-sm font-bold tracking-tight">
-							{saved ? 'Provyta sparad!' : 'Spara provyta'}
+							{saving ? 'Sparar…' : 'Spara provyta'}
 						</span>
-						<span class="font-mono text-[10px] opacity-80">
-							Bestånd 3A (#5) • GPS-loggad
+						<span class="font-mono text-[10px] opacity-80 tabular-nums">
+							{saveSubtitle}
 						</span>
 					</div>
 					<svg
