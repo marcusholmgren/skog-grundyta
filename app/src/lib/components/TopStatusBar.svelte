@@ -4,7 +4,7 @@
 
 	interface Props {
 		gps: GpsReading;
-		tiltDegrees?: number;
+		tiltDegrees?: number | null;
 		species: Species;
 		baf: BafFactor;
 		onSpeciesChange: (species: Species) => void;
@@ -21,7 +21,7 @@
 
 	let {
 		gps,
-		tiltDegrees = 0.2,
+		tiltDegrees = null,
 		species,
 		baf,
 		onSpeciesChange,
@@ -34,7 +34,7 @@
 		isOfflineReady = false
 	}: Props = $props();
 
-	let isLevel = $derived(Math.abs(tiltDegrees) <= 1.5);
+	let isLevel = $derived(tiltDegrees !== null && Math.abs(tiltDegrees) <= 1.5);
 
 	/** A fix older than this is shown as stale (watch gone quiet, e.g. under canopy). */
 	const STALE_AFTER_MS = 30_000;
@@ -173,35 +173,37 @@
 					</span>
 				</div>
 			{/if}
-			<div
-				class="hud-backdrop bg-nordic-panel border border-nordic-border px-2.5 py-1 rounded-full flex items-center gap-1.5 shadow-lg"
-				data-purpose="tilt-status"
-			>
-				<svg
-					class="w-3.5 h-3.5 {isLevel ? 'text-emerald-400' : 'text-amber-450'}"
-					fill="none"
-					stroke="currentColor"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					stroke-width="2.2"
-					viewBox="0 0 24 24"
+			{#if tiltDegrees !== null}
+				<div
+					class="hud-backdrop bg-nordic-panel border border-nordic-border px-2.5 py-1 rounded-full flex items-center gap-1.5 shadow-lg"
+					data-purpose="tilt-status"
 				>
-					<circle cx="12" cy="12" r="10"></circle>
-					<circle cx="12" cy="12" fill="currentColor" r="3"></circle>
-					<line x1="2" x2="6" y1="12" y2="12"></line>
-					<line x1="18" x2="22" y1="12" y2="12"></line>
-				</svg>
-				<span class="font-mono text-[11px] font-bold text-slate-200 tracking-tight tabular-nums">
-					{tiltDegrees.toFixed(1)}°
-				</span>
-				{#if isLevel}
-					<span
-						class="text-[9px] font-mono text-emerald-400 font-bold bg-emerald-950/60 border border-emerald-500/40 px-1 rounded"
+					<svg
+						class="w-3.5 h-3.5 {isLevel ? 'text-emerald-400' : 'text-amber-450'}"
+						fill="none"
+						stroke="currentColor"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2.2"
+						viewBox="0 0 24 24"
 					>
-						LEVEL
+						<circle cx="12" cy="12" r="10"></circle>
+						<circle cx="12" cy="12" fill="currentColor" r="3"></circle>
+						<line x1="2" x2="6" y1="12" y2="12"></line>
+						<line x1="18" x2="22" y1="12" y2="12"></line>
+					</svg>
+					<span class="font-mono text-[11px] font-bold text-slate-200 tracking-tight tabular-nums">
+						{tiltDegrees.toFixed(1)}°
 					</span>
-				{/if}
-			</div>
+					{#if isLevel}
+						<span
+							class="text-[9px] font-mono text-emerald-400 font-bold bg-emerald-950/60 border border-emerald-500/40 px-1 rounded"
+						>
+							LEVEL
+						</span>
+					{/if}
+				</div>
+			{/if}
 
 			<button
 				type="button"

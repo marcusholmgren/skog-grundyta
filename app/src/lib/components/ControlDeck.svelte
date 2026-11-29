@@ -164,19 +164,15 @@
 	>
 		<div class="flex items-center gap-1.5">
 			<span class="inline-block w-1.5 h-1.5 rounded-sm bg-amber-450"></span>
-			<span>BESTÅND 3A <span class="text-slate-600">•</span> PROVYTA #4</span>
+			<span>RELASKOP <span class="text-slate-600">•</span> BAF {baf}</span>
 		</div>
-		<div class="flex items-center gap-2">
-			<div class="flex items-center gap-1 text-slate-300">
-				<svg class="w-3 h-3 text-emerald-400" fill="currentColor" viewBox="0 0 24 24">
-					<path
-						d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"
-					></path>
-				</svg>
-				<span>Lokal lagring</span>
-			</div>
-			<span class="text-slate-600">•</span>
-			<span class="font-semibold text-slate-300 tabular-nums">84%</span>
+		<div class="flex items-center gap-1 text-slate-300">
+			<svg class="w-3 h-3 text-emerald-400" fill="currentColor" viewBox="0 0 24 24">
+				<path
+					d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"
+				></path>
+			</svg>
+			<span>Lokal lagring</span>
 		</div>
 	</div>
 </footer>

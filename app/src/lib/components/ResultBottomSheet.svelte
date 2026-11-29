@@ -167,9 +167,6 @@
 					<span class="font-mono text-[10px] uppercase tracking-wider text-slate-400">
 						Uppmätt Grundyta
 					</span>
-					<span class="font-mono text-[10px] px-2 py-0.5 rounded bg-surface-variant text-slate-300 tabular-nums">
-						Lutning: +1.4° kompenserad
-					</span>
 				</div>
 
 				<div class="flex items-baseline justify-between">

@@ -88,20 +88,7 @@
 
 	let species = $state<Species>('tall');
 	let baf = $state<BafFactor>(1);
-	let countedSpeciesHistory = $state<Species[]>([
-		'tall',
-		'tall',
-		'gran',
-		'tall',
-		'tall',
-		'gran',
-		'tall',
-		'tall',
-		'gran',
-		'tall',
-		'tall',
-		'gran'
-	]);
+	let countedSpeciesHistory = $state<Species[]>([]);
 
 	let showResults = $state(false);
 	let statusToast = $state<string | null>(null);
@@ -363,7 +350,6 @@
 		<!-- Top HUD Status Bar -->
 		<TopStatusBar
 			{gps}
-			tiltDegrees={0.2}
 			{species}
 			{baf}
 			onSpeciesChange={(next: Species) => (species = next)}
@@ -389,7 +375,6 @@
 				isSweepComplete={compass.isSweepComplete}
 				permissionState={compass.permissionState}
 				isSimulated={compass.isSimulated}
-				slopeDegrees={1.4}
 				onRequestPermission={() => void compass.requestPermission()}
 				onResetSweep={() => compass.resetSweep()}
 			/>

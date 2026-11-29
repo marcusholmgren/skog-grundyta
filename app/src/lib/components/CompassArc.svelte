@@ -13,7 +13,7 @@
 		isSweepComplete: boolean;
 		permissionState: CompassPermission;
 		isSimulated: boolean;
-		slopeDegrees?: number;
+		slopeDegrees?: number | null;
 		onRequestPermission: () => void;
 		onResetSweep: () => void;
 	}
@@ -26,7 +26,7 @@
 		isSweepComplete,
 		permissionState,
 		isSimulated,
-		slopeDegrees = 1.4,
+		slopeDegrees = null,
 		onRequestPermission,
 		onResetSweep
 	}: Props = $props();
@@ -271,15 +271,17 @@
 			</span>
 		{/if}
 
-		<!-- Slope / Inclination Real-Time Correction Badge -->
-		<div
-			class="hud-backdrop bg-slate-900/80 border border-slate-700/60 rounded-full px-3 py-0.5 flex items-center gap-1.5 shadow"
-		>
-			<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-			<span class="font-mono text-[10px] text-slate-200 tabular-nums whitespace-nowrap">
-				Lutning: <strong class="text-white">+{slopeDegrees.toFixed(1)}°</strong>
-				{isSweepComplete || permissionState === 'denied' ? '' : '(Auto-kompenserad)'}
-			</span>
-		</div>
+		<!-- Slope / Inclination Real-Time Correction Badge (shown only when real slope is measured) -->
+		{#if slopeDegrees !== null}
+			<div
+				class="hud-backdrop bg-slate-900/80 border border-slate-700/60 rounded-full px-3 py-0.5 flex items-center gap-1.5 shadow"
+			>
+				<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+				<span class="font-mono text-[10px] text-slate-200 tabular-nums whitespace-nowrap">
+					Lutning: <strong class="text-white">{slopeDegrees >= 0 ? '+' : ''}{slopeDegrees.toFixed(1)}°</strong>
+					{isSweepComplete || permissionState === 'denied' ? '' : '(Auto-kompenserad)'}
+				</span>
+			</div>
+		{/if}
 	</div>
 </div>
