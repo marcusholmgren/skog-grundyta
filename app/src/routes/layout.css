@@ -1,3 +1,74 @@
 @import 'tailwindcss';
 @plugin '@tailwindcss/forms';
 @plugin '@tailwindcss/typography';
+
+@theme {
+	--font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+	--font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+	--font-tech: 'Chakra Petch', 'Inter', sans-serif;
+
+	--color-amber-450: #f57c00;
+	--color-amber-550: #e65100;
+
+	--color-nordic-base: #080e1a;
+	--color-nordic-panel: rgba(11, 19, 38, 0.85);
+	--color-nordic-glass: rgba(15, 23, 42, 0.72);
+	--color-nordic-border: rgba(255, 255, 255, 0.14);
+
+	--color-surface: #0b1326;
+	--color-surface-container-lowest: #060e20;
+	--color-surface-container-low: #131b2e;
+	--color-surface-container: #171f33;
+	--color-surface-container-high: #222a3d;
+	--color-surface-variant: #2d3449;
+	--color-surface-bright: #31394d;
+	--color-on-surface: #dae2fd;
+	--color-on-surface-variant: #dec1af;
+	--color-primary: #ffb786;
+	--color-primary-container: #f57c00;
+	--color-secondary: #4edea3;
+	--color-secondary-container: #00a572;
+	--color-on-secondary-container: #00311f;
+	--color-tertiary: #7bd0ff;
+	--color-outline: #a68b7c;
+	--color-outline-variant: #574235;
+}
+
+.hud-backdrop {
+	backdrop-filter: blur(14px) saturate(180%);
+	-webkit-backdrop-filter: blur(14px) saturate(180%);
+}
+
+.reticle-glow {
+	filter: drop-shadow(0 0 4px #f57c00) drop-shadow(0 0 8px rgba(245, 124, 0, 0.6));
+}
+
+.shadow-glow-amber {
+	box-shadow: 0 0 20px -3px rgba(245, 124, 0, 0.45);
+}
+
+.shadow-glow-emerald {
+	box-shadow: 0 0 15px -2px rgba(16, 185, 129, 0.5);
+}
+
+.shadow-tactile {
+	box-shadow:
+		0 4px 0 0 #b25e00,
+		0 8px 16px -2px rgba(0, 0, 0, 0.5);
+}
+
+@keyframes ping-slow {
+	0% {
+		transform: scale(1);
+		opacity: 0.9;
+	}
+	75%,
+	100% {
+		transform: scale(2.2);
+		opacity: 0;
+	}
+}
+
+.animate-ping-slow {
+	animation: ping-slow 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
