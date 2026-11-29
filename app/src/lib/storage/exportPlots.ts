@@ -216,6 +216,18 @@ export function downloadPlots(plots: SavedPlot[], format: ExportFormat, date = n
 			? [plotsToGeoJson(plots), 'application/geo+json']
 			: [plotsToCsv(plots), 'text/csv;charset=utf-8'];
 	const filename = exportFilename(format, date);
+
+	// iOS standalone PWAs handle Web Share with Files reliably; <a download> on blob: can trap the webview.
+	if (typeof navigator !== 'undefined' && typeof navigator.canShare === 'function') {
+		const file = new File([content], filename, { type });
+		if (navigator.canShare({ files: [file] })) {
+			void navigator.share({ files: [file], title: filename }).catch(() => {
+				// User cancelled the share sheet.
+			});
+			return filename;
+		}
+	}
+
 	const url = URL.createObjectURL(new Blob([content], { type }));
 	const a = document.createElement('a');
 	a.href = url;

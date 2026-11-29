@@ -49,12 +49,11 @@
 
 	const clampPx = (px: number): number => Math.min(maxPx, Math.max(minPx, px));
 
-	// Seeded once from the applied calibration; afterwards owned by the modal.
-	let a4Px = $state(untrack(() => a4PxFromLensFov(lensFovDeg, geometry)));
+	// Candidate lens FOV (degrees) is the source of truth so viewport/frame changes re-project cleanly.
+	let candidateFov = $state(untrack(() => clampLensFov(lensFovDeg)));
 	let method = $state<CalibrationMethod>('a4');
 
-	let spanPx = $derived(clampPx(a4Px));
-	let candidateFov = $derived(lensFovFromA4(spanPx, geometry));
+	let spanPx = $derived(clampPx(a4PxFromLensFov(candidateFov, geometry)));
 	let visibleFov = $derived(visibleHorizontalFovDeg(candidateFov, geometry));
 	let leftX = $derived(geometry.viewport.width / 2 - spanPx / 2);
 	let rightX = $derived(geometry.viewport.width / 2 + spanPx / 2);
@@ -68,12 +67,14 @@
 	});
 
 	function nudge(deltaPx: number) {
-		a4Px = clampPx(spanPx + deltaPx);
+		const nextPx = clampPx(spanPx + deltaPx);
+		candidateFov = clampLensFov(lensFovFromA4(nextPx, geometry));
 		method = 'a4';
 	}
 
 	function handleSlider(event: Event & { currentTarget: HTMLInputElement }) {
-		a4Px = clampPx(event.currentTarget.valueAsNumber);
+		const nextPx = clampPx(event.currentTarget.valueAsNumber);
+		candidateFov = clampLensFov(lensFovFromA4(nextPx, geometry));
 		method = 'a4';
 	}
 
@@ -83,7 +84,7 @@
 			event.currentTarget.value = candidateFov.toFixed(1);
 			return;
 		}
-		a4Px = clampPx(a4PxFromLensFov(clampLensFov(value), geometry));
+		candidateFov = clampLensFov(value);
 		method = 'manual';
 		// Reflect clamping (e.g. typed 120 → 90.0) back into the field.
 		event.currentTarget.value = candidateFov.toFixed(1);
@@ -91,7 +92,7 @@
 
 	function handleReset() {
 		onReset();
-		a4Px = clampPx(a4PxFromLensFov(DEFAULT_LENS_FOV_DEG, geometry));
+		candidateFov = DEFAULT_LENS_FOV_DEG;
 		method = 'a4';
 	}
 

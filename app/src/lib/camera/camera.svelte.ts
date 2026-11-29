@@ -96,6 +96,8 @@ export class CameraFeed {
 
 	/** Incremented on every start/stop so stale getUserMedia results are discarded. */
 	#generation = 0;
+	#listeningVisibility = false;
+	#videoEl: HTMLVideoElement | null = null;
 
 	async start(): Promise<void> {
 		const generation = ++this.#generation;
@@ -125,6 +127,7 @@ export class CameraFeed {
 			}
 			this.stream = stream;
 			this.status = 'live';
+			this.#listenVisibility();
 		} catch (err) {
 			if (generation !== this.#generation) return;
 			this.#fail(makeError(classify(err)));
@@ -134,6 +137,7 @@ export class CameraFeed {
 	/** Continue without a camera (desktop testing): the UI shows the static forest backdrop. */
 	simulate(): void {
 		this.#generation++;
+		this.#unlistenVisibility();
 		this.#releaseStream();
 		this.error = null;
 		this.status = 'simulated';
@@ -142,6 +146,7 @@ export class CameraFeed {
 	/** Stop all tracks. Safe to call repeatedly; used on unmount. */
 	stop(): void {
 		this.#generation++;
+		this.#unlistenVisibility();
 		this.#releaseStream();
 		this.status = 'idle';
 	}
@@ -149,6 +154,7 @@ export class CameraFeed {
 	/** Svelte attachment: binds the stream to a `<video>` and tracks its frame size. */
 	attach: Attachment<HTMLVideoElement> = (video) => {
 		const stream = this.stream;
+		this.#videoEl = video;
 		const updateSize = () => {
 			this.frameSize =
 				video.videoWidth > 0 && video.videoHeight > 0
@@ -169,13 +175,41 @@ export class CameraFeed {
 		updateSize();
 
 		return () => {
+			if (this.#videoEl === video) this.#videoEl = null;
 			video.removeEventListener('loadedmetadata', updateSize);
 			video.removeEventListener('resize', updateSize);
 			video.srcObject = null;
 		};
 	};
 
+	#listenVisibility(): void {
+		if (this.#listeningVisibility || typeof document === 'undefined') return;
+		this.#listeningVisibility = true;
+		document.addEventListener('visibilitychange', this.#onVisibilityChange);
+	}
+
+	#unlistenVisibility(): void {
+		if (!this.#listeningVisibility || typeof document === 'undefined') return;
+		this.#listeningVisibility = false;
+		document.removeEventListener('visibilitychange', this.#onVisibilityChange);
+	}
+
+	#onVisibilityChange = (): void => {
+		if (document.visibilityState !== 'visible' || this.status !== 'live') return;
+		const tracks = this.stream?.getVideoTracks() ?? [];
+		if (tracks.length === 0 || tracks.some((t) => t.readyState !== 'live')) {
+			void this.start();
+			return;
+		}
+		if (this.#videoEl?.paused) {
+			this.#videoEl.play().catch(() => {
+				// Ignore transient play() aborts.
+			});
+		}
+	};
+
 	#fail(error: CameraError): void {
+		this.#unlistenVisibility();
 		this.error = error;
 		this.status = 'error';
 	}

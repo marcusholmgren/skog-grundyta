@@ -90,7 +90,7 @@ describe('evaluateThinning', () => {
 		expect(res.recommendedRemovalPercent).toBe(0);
 	});
 
-	it('handles edge cases (G = 0 and very high G = 45)', () => {
+	it('handles edge cases (G = 0, very high G = 45, and non-finite inputs)', () => {
 		const zeroG = evaluateThinning({ species: 'tall', dominantHeightM: 16, basalArea: 0 });
 		expect(zeroG.status).toBe('no_thinning');
 		expect(zeroG.measuredBasalArea).toBe(0);
@@ -101,5 +101,19 @@ describe('evaluateThinning', () => {
 		expect(highG.recommendedRemovalM2).toBe(21.5);
 		expect(highG.recommendedRemovalPercent).toBe(48);
 		expect(highG.gaugeScaleMax).toBeGreaterThanOrEqual(48);
+
+		const nanInputs = evaluateThinning({
+			species: 'tall',
+			dominantHeightM: Number.NaN,
+			basalArea: Number.POSITIVE_INFINITY
+		});
+		expect(nanInputs.status).toBe('too_young');
+		expect(nanInputs.measuredBasalArea).toBe(0);
+		expect(nanInputs.recommendationText).not.toContain('NaN');
+		expect(Number.isFinite(nanInputs.gaugeScaleMax)).toBe(true);
+		expect(interpolateThresholds('tall', Number.NaN)).toEqual({
+			maxBasalArea: 20.0,
+			targetBasalArea: 14.0
+		});
 	});
 });

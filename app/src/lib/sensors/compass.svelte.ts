@@ -59,6 +59,8 @@ export class CompassSensor {
 	accumulatedSweepDeg = $state(0);
 	sweepProgressDeg = $derived(sweepProgress(this.accumulatedSweepDeg));
 	isSweepComplete = $derived(this.sweepProgressDeg >= 360);
+	/** Latched true once 360° is reached in the current sweep; cleared only on reset. */
+	hasCompletedSweep = $state(false);
 
 	/** `'unsupported'` until `start()` has inspected the platform. */
 	permissionState = $state<CompassPermission>('unsupported');
@@ -120,6 +122,7 @@ export class CompassSensor {
 
 	/** Lock the current heading as the new start and zero the sweep. */
 	resetSweep(): void {
+		this.hasCompletedSweep = false;
 		this.#sweep.reset(this.heading);
 		this.#syncSweep();
 	}
@@ -197,6 +200,7 @@ export class CompassSensor {
 		if (this.isSimulated) {
 			// A real sensor woke up after the fallback kicked in: hand over and start fresh.
 			this.isSimulated = false;
+			this.hasCompletedSweep = false;
 			this.#ema.reset();
 			this.#sweep.reset(null);
 		}
@@ -208,12 +212,16 @@ export class CompassSensor {
 		this.source = source;
 		this.#sweep.update(heading);
 		this.#syncSweep();
+		if (sweepProgress(this.accumulatedSweepDeg) >= 360) {
+			this.hasCompletedSweep = true;
+		}
 	}
 
 	/** Switch to simulated mode; `seedDeg` becomes both the heading and the sweep start. */
 	#enterSimulation(seedDeg = 0): void {
 		this.#clearWatchdog();
 		this.isSimulated = true;
+		this.hasCompletedSweep = false;
 		this.#ema.reset();
 		this.#sweep.reset(null);
 		this.#apply(seedDeg, 'simulated');

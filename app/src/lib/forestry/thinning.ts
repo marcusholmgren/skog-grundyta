@@ -75,18 +75,19 @@ export function interpolateThresholds(
 	species: TreeSpecies,
 	dominantHeightM: number
 ): { maxBasalArea: number; targetBasalArea: number } {
+	const safeHeight = Number.isFinite(dominantHeightM) ? dominantHeightM : 0;
 	const curve = ANCHOR_CURVES[species];
 	const first = curve[0];
 	const last = curve[curve.length - 1];
 
-	if (dominantHeightM <= first.heightM) {
+	if (safeHeight <= first.heightM) {
 		return { maxBasalArea: first.maxG, targetBasalArea: first.targetG };
 	}
 
-	if (dominantHeightM >= last.heightM) {
+	if (safeHeight >= last.heightM) {
 		const prev = curve[curve.length - 2];
 		const dh = last.heightM - prev.heightM;
-		const extraH = dominantHeightM - last.heightM;
+		const extraH = safeHeight - last.heightM;
 		const maxSlope = (last.maxG - prev.maxG) / dh;
 		const targetSlope = (last.targetG - prev.targetG) / dh;
 
@@ -99,8 +100,8 @@ export function interpolateThresholds(
 	for (let i = 0; i < curve.length - 1; i++) {
 		const lo = curve[i];
 		const hi = curve[i + 1];
-		if (dominantHeightM >= lo.heightM && dominantHeightM <= hi.heightM) {
-			const t = (dominantHeightM - lo.heightM) / (hi.heightM - lo.heightM);
+		if (safeHeight >= lo.heightM && safeHeight <= hi.heightM) {
+			const t = (safeHeight - lo.heightM) / (hi.heightM - lo.heightM);
 			return {
 				maxBasalArea: round1(lo.maxG + t * (hi.maxG - lo.maxG)),
 				targetBasalArea: round1(lo.targetG + t * (hi.targetG - lo.targetG))
@@ -116,8 +117,10 @@ export function interpolateThresholds(
  * guidelines (Gallringsmallar för Norra Sverige).
  */
 export function evaluateThinning(input: ThinningInput): ThinningAssessment {
-	const heightM = Math.max(0, round1(input.dominantHeightM));
-	const measuredBasalArea = Math.max(0, round1(input.basalArea));
+	const rawHeight = Number.isFinite(input.dominantHeightM) ? input.dominantHeightM : 0;
+	const rawBasal = Number.isFinite(input.basalArea) ? input.basalArea : 0;
+	const heightM = Math.max(0, round1(rawHeight));
+	const measuredBasalArea = Math.max(0, round1(rawBasal));
 	const { maxBasalArea, targetBasalArea } = interpolateThresholds(input.species, heightM);
 
 	const gaugeScaleMax = Math.max(

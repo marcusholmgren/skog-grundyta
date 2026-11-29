@@ -37,6 +37,7 @@
 		void plotStore.load();
 		void camera.start();
 		return () => {
+			if (toastTimer) clearTimeout(toastTimer);
 			camera.stop();
 			compass.destroy();
 			gps.stop();
@@ -61,9 +62,9 @@
 		compass.setSimulatedHeading(deg);
 	}
 
-	// Haptic cue the moment the 360° loop closes (the visual cue lives in CompassArc).
+	// Haptic cue the moment the 360° loop closes (latched per sweep so oscillation doesn't re-vibrate).
 	$effect(() => {
-		if (!compass.isSweepComplete) return;
+		if (!compass.hasCompletedSweep) return;
 		try {
 			navigator.vibrate?.([40, 60, 40]);
 		} catch {
@@ -447,19 +448,21 @@
 			</div>
 		{/if}
 
-		<!-- Sweep Result & Thinning Assessment Slide-Up Sheet -->
-		<ResultBottomSheet
-			open={showResults}
-			{basalArea}
-			{treeCount}
-			{species}
-			{baf}
-			sweepAngle={compass.sweepProgressDeg}
-			{gps}
-			onNewMeasurement={handleNewMeasurement}
-			onSavePlot={handleSavePlot}
-			onClose={() => (showResults = false)}
-		/>
+		<!-- Sweep Result & Thinning Assessment Slide-Up Sheet (mounted per sweep so state resets cleanly) -->
+		{#if showResults}
+			<ResultBottomSheet
+				open={true}
+				{basalArea}
+				{treeCount}
+				{species}
+				{baf}
+				sweepAngle={compass.sweepProgressDeg}
+				{gps}
+				onNewMeasurement={handleNewMeasurement}
+				onSavePlot={handleSavePlot}
+				onClose={() => (showResults = false)}
+			/>
+		{/if}
 
 		<!-- Saved Plots Drawer (offline, IndexedDB) -->
 		{#if savedPlotsOpen}
