@@ -262,7 +262,7 @@
 		</div>
 
 		<!-- Export Actions -->
-		<footer class="px-4 pt-3 pb-5 border-t border-white/10 flex flex-col gap-2">
+		<footer class="px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-white/10 flex flex-col gap-2">
 			<div class="grid grid-cols-2 gap-2">
 				<button
 					type="button"

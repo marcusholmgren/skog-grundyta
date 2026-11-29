@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { asset } from '$app/paths';
 	import { CameraFeed } from '#lib/camera/camera.svelte.ts';
 	import CalibrationModal from '#lib/components/CalibrationModal.svelte';
 	import CompassArc from '#lib/components/CompassArc.svelte';
@@ -13,6 +14,8 @@
 	import { CompassSensor } from '#lib/sensors/compass.svelte.ts';
 	import { GeolocationService } from '#lib/sensors/geolocation.svelte.ts';
 	import { normalizeDeg } from '#lib/sensors/heading.ts';
+	import { NetworkStatus } from '#lib/sensors/network.svelte.ts';
+	import { ScreenWakeLock } from '#lib/sensors/wakeLock.svelte.ts';
 	import { downloadPlots, type ExportFormat } from '#lib/storage/exportPlots.ts';
 	import { PlotStore } from '#lib/storage/plotStore.svelte.ts';
 	import { newPlotId, type SavedPlot } from '#lib/storage/plotsDb.ts';
@@ -23,18 +26,29 @@
 	const compass = new CompassSensor();
 	const gps = new GeolocationService();
 	const plotStore = new PlotStore();
+	const wakeLock = new ScreenWakeLock();
+	const network = new NetworkStatus();
 
 	onMount(() => {
 		calibration.load();
 		compass.start();
 		gps.start();
+		network.start();
 		void plotStore.load();
 		void camera.start();
 		return () => {
 			camera.stop();
 			compass.destroy();
 			gps.stop();
+			network.stop();
+			wakeLock.disable();
 		};
+	});
+
+	// Keep the screen awake while the live viewfinder is in use (re-acquired after tab switches).
+	$effect(() => {
+		if (camera.isLive) wakeLock.enable();
+		else wakeLock.disable();
 	});
 
 	let savedPlotsOpen = $state(false);
@@ -216,13 +230,13 @@
 	<div
 		bind:clientWidth={viewportWidth}
 		bind:clientHeight={viewportHeight}
-		class="relative w-full max-w-[430px] h-[100dvh] sm:max-h-[900px] overflow-hidden bg-nordic-base flex flex-col justify-between shadow-2xl border-x sm:border border-slate-800/80 sm:rounded-[36px]"
+		class="relative w-full max-w-[430px] h-[100dvh] sm:max-h-[900px] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] overflow-hidden bg-nordic-base flex flex-col justify-between shadow-2xl border-x sm:border border-slate-800/80 sm:rounded-[36px]"
 	>
 		<!-- Viewfinder Feed: live rear camera, or static forest backdrop in simulated mode -->
 		<div class="absolute inset-0 z-0 pointer-events-none overflow-hidden bg-nordic-base">
 			{#if camera.status === 'simulated'}
 				<img
-					src="/forest-bg.png"
+					src={asset('forest-bg.png')}
 					alt="Simulerad vy mot svensk barrskog i Västerbotten"
 					class="w-full h-full object-cover object-center brightness-[0.88] contrast-[1.06]"
 				/>
@@ -358,6 +372,8 @@
 			isCalibrated={calibration.isCalibrated}
 			savedPlotCount={plotStore.count}
 			onOpenSavedPlots={openSavedPlots}
+			isOnline={network.isOnline}
+			isOfflineReady={network.isOfflineReady}
 		/>
 
 		<!-- Center Optical Viewfinder HUD -->

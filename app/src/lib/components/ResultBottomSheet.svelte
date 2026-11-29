@@ -109,7 +109,7 @@
 	>
 		<!-- Slide-up Tactical Telemetry Sheet -->
 		<div
-			class="w-full max-h-[90dvh] overflow-y-auto bg-surface-container-lowest/95 backdrop-blur-2xl border-t border-white/15 rounded-t-3xl shadow-2xl p-4 pb-6 flex flex-col gap-3.5 text-on-surface"
+			class="w-full max-h-[90dvh] overflow-y-auto bg-surface-container-lowest/95 backdrop-blur-2xl border-t border-white/15 rounded-t-3xl shadow-2xl p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] flex flex-col gap-3.5 text-on-surface"
 		>
 			<!-- Drag Handle & Header -->
 			<div class="flex flex-col items-center gap-2 w-full">

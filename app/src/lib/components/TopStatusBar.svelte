@@ -14,6 +14,9 @@
 		isCalibrated?: boolean;
 		savedPlotCount: number;
 		onOpenSavedPlots: () => void;
+		isOnline?: boolean;
+		/** Service worker active: the app shell is cached and boots without signal. */
+		isOfflineReady?: boolean;
 	}
 
 	let {
@@ -26,7 +29,9 @@
 		onCalibrate,
 		isCalibrated = true,
 		savedPlotCount,
-		onOpenSavedPlots
+		onOpenSavedPlots,
+		isOnline = true,
+		isOfflineReady = false
 	}: Props = $props();
 
 	let isLevel = $derived(Math.abs(tiltDegrees) <= 1.5);
@@ -92,7 +97,7 @@
 	<div class="flex items-center justify-between gap-2 w-full">
 		<!-- GPS Status Pill -->
 		<div
-			class="hud-backdrop bg-nordic-panel border border-nordic-border px-2.5 py-1 rounded-full flex items-center gap-2 shadow-lg min-w-0"
+			class="hud-backdrop bg-nordic-panel border border-nordic-border px-2.5 py-1 rounded-full flex items-center gap-2 shadow-lg min-w-[88px]"
 			data-purpose="gps-status"
 			role="status"
 			aria-label={gpsAriaLabel}
@@ -126,8 +131,48 @@
 			</span>
 		</div>
 
-		<!-- Tilt Indicator + Calibration Trigger -->
+		<!-- Offline Badge + Tilt Indicator + Calibration Trigger -->
 		<div class="flex items-center gap-1.5 shrink-0">
+			{#if !isOnline}
+				<div
+					class="hud-backdrop bg-nordic-panel border pl-1.5 pr-2 py-0.5 rounded-full flex items-center gap-1 shadow-lg {isOfflineReady
+						? 'border-sky-400/40'
+						: 'border-amber-450/50'}"
+					data-purpose="network-status"
+					role="status"
+					title={isOfflineReady
+						? 'Ingen täckning – appen och sparade provytor fungerar offline'
+						: 'Ingen täckning – appen är inte helt cachad ännu'}
+				>
+					<svg
+						class="w-3.5 h-3.5 {isOfflineReady ? 'text-sky-300' : 'text-amber-450'}"
+						fill="none"
+						stroke="currentColor"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2.2"
+						viewBox="0 0 24 24"
+						aria-hidden="true"
+					>
+						<path d="M2 8.8a15 15 0 0 1 4.2-2.6M22 8.8A15 15 0 0 0 10.6 5.1"></path>
+						<path d="M5 12.6a10 10 0 0 1 5.2-2.6M19 12.6a10 10 0 0 0-2.5-1.7"></path>
+						<path d="M8.5 16.4a5 5 0 0 1 7 0"></path>
+						<line x1="12" y1="20" x2="12.01" y2="20"></line>
+						<line x1="2" y1="2" x2="22" y2="22"></line>
+					</svg>
+					<!-- Stacked to stay narrow: the GPS pill keeps its room on a 390 px screen. -->
+					<span
+						class="flex flex-col font-mono text-[9px] font-bold leading-[1.05] tracking-tight whitespace-nowrap {isOfflineReady
+							? 'text-sky-200'
+							: 'text-amber-300'}"
+					>
+						<span>Offline</span>
+						<span class="font-semibold {isOfflineReady ? 'text-emerald-300' : 'text-amber-300/80'}">
+							{isOfflineReady ? '(Redo)' : '(Ej cachad)'}
+						</span>
+					</span>
+				</div>
+			{/if}
 			<div
 				class="hud-backdrop bg-nordic-panel border border-nordic-border px-2.5 py-1 rounded-full flex items-center gap-1.5 shadow-lg"
 				data-purpose="tilt-status"

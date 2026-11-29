@@ -6,14 +6,23 @@
 			name="viewport"
 			content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
 		/>
-		<meta name="theme-color" content="#080E1A" />
-		<title>ForstRelaskop Pro — Digital Relascope</title>
-		<link rel="preconnect" href="https://fonts.googleapis.com" />
-		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
-		<link
-			href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700;800&display=swap"
-			rel="stylesheet"
+		<meta name="theme-color" content="#0f172a" />
+		<meta
+			name="description"
+			content="Digitalt relaskop och gallringsmall för skogsbruk i norra Sverige"
 		/>
+		<title>Relaskop — Gallringsstöd</title>
+
+		<!-- PWA: manifest + icons (paths follow the GitHub Pages base path) -->
+		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
+		<link rel="icon" href="%sveltekit.assets%/icon.svg" type="image/svg+xml" />
+		<link rel="apple-touch-icon" href="%sveltekit.assets%/apple-touch-icon.png" />
+
+		<!-- iOS Home Screen: full-screen, status bar over the dark HUD -->
+		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<meta name="mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+		<meta name="apple-mobile-web-app-title" content="Relaskop" />
 		%sveltekit.head%
 	</head>
 	<body

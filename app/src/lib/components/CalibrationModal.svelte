@@ -171,7 +171,7 @@
 	</div>
 
 	<!-- Instructions -->
-	<header class="relative px-3.5 pt-3">
+	<header class="relative px-3.5 pt-[max(0.75rem,env(safe-area-inset-top))]">
 		<div
 			class="hud-backdrop bg-nordic-panel border border-nordic-border rounded-2xl px-3.5 py-3 shadow-xl flex flex-col gap-2"
 		>
@@ -222,7 +222,7 @@
 	</header>
 
 	<!-- Controls -->
-	<footer class="relative px-3.5 pb-4">
+	<footer class="relative px-3.5 pb-[max(1rem,env(safe-area-inset-bottom))]">
 		<div
 			class="hud-backdrop bg-nordic-panel border border-nordic-border rounded-2xl p-3 shadow-2xl flex flex-col gap-2.5"
 		>
