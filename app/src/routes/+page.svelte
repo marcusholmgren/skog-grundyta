@@ -9,15 +9,40 @@
 	import TopStatusBar from '#lib/components/TopStatusBar.svelte';
 	import { LensCalibration, type CalibrationMethod } from '#lib/forestry/calibration.svelte.ts';
 	import { resolveFrame, reticleGapPx, type ViewGeometry } from '#lib/forestry/optics.ts';
+	import { CompassSensor } from '#lib/sensors/compass.svelte.ts';
+	import { normalizeDeg } from '#lib/sensors/heading.ts';
 	import type { BafFactor, GpsFix, Species } from '#lib/types.ts';
 
 	const camera = new CameraFeed();
 	const calibration = new LensCalibration();
+	const compass = new CompassSensor();
 
 	onMount(() => {
 		calibration.load();
+		compass.start();
 		void camera.start();
-		return () => camera.stop();
+		return () => {
+			camera.stop();
+			compass.destroy();
+		};
+	});
+
+	/** Dev-slider / arrow-key heading, only used while the compass is simulated. */
+	let devHeading = $state(0);
+
+	function setDevHeading(deg: number) {
+		devHeading = deg;
+		compass.setSimulatedHeading(deg);
+	}
+
+	// Haptic cue the moment the 360° loop closes (the visual cue lives in CompassArc).
+	$effect(() => {
+		if (!compass.isSweepComplete) return;
+		try {
+			navigator.vibrate?.([40, 60, 40]);
+		} catch {
+			// Vibration API absent (iOS) or blocked.
+		}
 	});
 
 	// Size of the viewfinder the video covers (tracks window resize, rotation and dvh changes).
@@ -35,7 +60,7 @@
 
 	let calibrationOpen = $state(false);
 
-	// Mocked sensor & measurement state (to be wired to hardware APIs in Step 3)
+	// Mocked GPS (wired to Geolocation in Step 4)
 	const gpsFix: GpsFix = {
 		accuracyMeters: 3,
 		lat: 64.62,
@@ -44,7 +69,6 @@
 
 	let species = $state<Species>('tall');
 	let baf = $state<BafFactor>(1);
-	let sweepAngle = $state(240);
 	let countedSpeciesHistory = $state<Species[]>([
 		'tall',
 		'tall',
@@ -91,7 +115,7 @@
 
 	function handleNewMeasurement() {
 		countedSpeciesHistory = [];
-		sweepAngle = 0;
+		compass.resetSweep();
 		showResults = false;
 		showToast('Ny mätning påbörjad');
 	}
@@ -119,13 +143,13 @@
 	}
 
 	function handleKeydown(event: KeyboardEvent) {
-		if (showResults || calibrationOpen) return;
+		if (showResults || calibrationOpen || !compass.isSimulated) return;
 		if (event.key === 'ArrowRight') {
 			event.preventDefault();
-			sweepAngle = Math.min(360, sweepAngle + 10);
+			setDevHeading(normalizeDeg(devHeading + 10));
 		} else if (event.key === 'ArrowLeft') {
 			event.preventDefault();
-			sweepAngle = Math.max(0, sweepAngle - 10);
+			setDevHeading(normalizeDeg(devHeading - 10));
 		}
 	}
 </script>
@@ -247,22 +271,25 @@
 		<!-- Instrument HUD (hidden while calibrating so the brackets have a clear view) -->
 		<div class="contents" class:invisible={calibrationOpen} inert={calibrationOpen}>
 
-		<!-- Discreet Temporary Dev-Slider for 0°–360° Sweep Simulation -->
-		<div
-			class="relative z-30 flex items-center gap-2 px-3 py-1 bg-slate-950/85 border-b border-white/10 text-[10px] font-mono text-slate-400"
-		>
-			<span class="uppercase tracking-wider text-amber-450/90 shrink-0">DEV SWEEP</span>
-			<input
-				type="range"
-				min="0"
-				max="360"
-				step="1"
-				bind:value={sweepAngle}
-				aria-label="Simulera svepvinkel 0 till 360 grader"
-				class="w-full h-1 accent-amber-450 cursor-pointer"
-			/>
-			<span class="tabular-nums text-slate-200 w-9 text-right shrink-0">{sweepAngle}°</span>
-		</div>
+		<!-- Discreet Dev-Slider: simulated compass heading (only without a real sensor). ←/→ = ±10° -->
+		{#if compass.isSimulated}
+			<div
+				class="relative z-30 flex items-center gap-2 px-3 py-1 bg-slate-950/85 border-b border-white/10 text-[10px] font-mono text-slate-400"
+			>
+				<span class="uppercase tracking-wider text-amber-450/90 shrink-0">DEV KOMPASS</span>
+				<input
+					type="range"
+					min="0"
+					max="360"
+					step="1"
+					value={devHeading}
+					oninput={(e) => setDevHeading(e.currentTarget.valueAsNumber)}
+					aria-label="Simulera kompassriktning 0 till 360 grader"
+					class="w-full h-1 accent-amber-450 cursor-pointer"
+				/>
+				<span class="tabular-nums text-slate-200 w-9 text-right shrink-0">{devHeading}°</span>
+			</div>
+		{/if}
 
 		<!-- Top HUD Status Bar -->
 		<TopStatusBar
@@ -281,7 +308,18 @@
 			class="relative z-10 flex-1 flex flex-col items-center justify-between w-full py-1 pointer-events-none"
 			data-purpose="optical-viewfinder-hud"
 		>
-			<CompassArc {sweepAngle} slopeDegrees={1.4} />
+			<CompassArc
+				heading={compass.heading}
+				startHeading={compass.startHeading}
+				accumulatedSweepDeg={compass.accumulatedSweepDeg}
+				sweepProgressDeg={compass.sweepProgressDeg}
+				isSweepComplete={compass.isSweepComplete}
+				permissionState={compass.permissionState}
+				isSimulated={compass.isSimulated}
+				slopeDegrees={1.4}
+				onRequestPermission={() => void compass.requestPermission()}
+				onResetSweep={() => compass.resetSweep()}
+			/>
 
 			<RelascopeReticle
 			{baf}
@@ -358,7 +396,7 @@
 			{treeCount}
 			{species}
 			{baf}
-			{sweepAngle}
+			sweepAngle={compass.sweepProgressDeg}
 			gps={gpsFix}
 			onNewMeasurement={handleNewMeasurement}
 			onSavePlot={handleSavePlot}

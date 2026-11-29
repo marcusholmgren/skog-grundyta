@@ -1,117 +1,284 @@
 <script lang="ts">
+	import { scale } from 'svelte/transition';
+	import type { CompassPermission } from '#lib/sensors/compass.svelte.ts';
+	import { cardinalSv, displayHeading, shortestAngleDelta } from '#lib/sensors/heading.ts';
+
 	interface Props {
-		sweepAngle: number;
+		heading: number | null;
+		startHeading: number | null;
+		/** Signed net rotation since start (clockwise positive). */
+		accumulatedSweepDeg: number;
+		/** |accumulatedSweepDeg| clamped to 0–360. */
+		sweepProgressDeg: number;
+		isSweepComplete: boolean;
+		permissionState: CompassPermission;
+		isSimulated: boolean;
 		slopeDegrees?: number;
+		onRequestPermission: () => void;
+		onResetSweep: () => void;
 	}
 
-	let { sweepAngle, slopeDegrees = 1.4 }: Props = $props();
+	let {
+		heading,
+		startHeading,
+		accumulatedSweepDeg,
+		sweepProgressDeg,
+		isSweepComplete,
+		permissionState,
+		isSimulated,
+		slopeDegrees = 1.4,
+		onRequestPermission,
+		onResetSweep
+	}: Props = $props();
 
-	const CARDINALS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'] as const;
+	/** Within this many degrees of closing the loop, the start marker starts pulsing. */
+	const APPROACH_DEG = 30;
 
-	let normalizedAngle = $derived(((sweepAngle % 360) + 360) % 360);
-	let displayAngle = $derived(Math.round(sweepAngle === 360 ? 360 : normalizedAngle));
-	let progressRatio = $derived(Math.min(1, Math.max(0, sweepAngle / 360)));
-	let progressPercent = $derived(Math.round(progressRatio * 100));
-	let sectorCount = $derived(Math.min(12, Math.max(0, Math.round(progressRatio * 12))));
+	// Ring geometry (viewBox 0 0 64 64). The ring is start-up: 12 o'clock = start tree.
+	const CX = 32;
+	const CY = 32;
+	const R = 24;
+	const CIRC = 2 * Math.PI * R;
+	const SECTOR_TICKS = Array.from({ length: 12 }, (_, i) => i * 30);
 
-	let cardinal = $derived.by(() => {
-		const index = Math.round(normalizedAngle / 22.5) % 16;
-		return CARDINALS[index];
-	});
+	let headingLabel = $derived(
+		heading === null ? '---' : String(displayHeading(heading)).padStart(3, '0')
+	);
+	let cardinal = $derived(heading === null ? '' : cardinalSv(heading));
+	let startLabel = $derived(
+		startHeading === null ? null : String(displayHeading(startHeading)).padStart(3, '0')
+	);
 
-	// Semicircle arc math: radius = 40, center = (50, 48), arc from 180deg (left) to 0deg (right)
-	const ARC_LENGTH = Math.PI * 40; // ~125.66
-	let dashOffset = $derived(ARC_LENGTH * (1 - progressRatio));
+	let progressRatio = $derived(Math.min(1, Math.max(0, sweepProgressDeg / 360)));
+	let progressPercent = $derived(Math.floor(progressRatio * 100));
+	let sectorCount = $derived(Math.min(12, Math.floor(sweepProgressDeg / 30)));
+	let remainingDeg = $derived(Math.max(0, Math.ceil(360 - sweepProgressDeg)));
+	let isCounterClockwise = $derived(accumulatedSweepDeg < 0);
+	let isApproachingStart = $derived(!isSweepComplete && remainingDeg <= APPROACH_DEG);
+	let dashOffset = $derived(CIRC * (1 - progressRatio));
+
+	/** Point on the ring `deg` clockwise from 12 o'clock. */
+	function ringPoint(deg: number, radius = R): { x: number; y: number } {
+		const rad = (deg * Math.PI) / 180;
+		return { x: CX + radius * Math.sin(rad), y: CY - radius * Math.cos(rad) };
+	}
+
+	// Current aim relative to the start tree (signed, so it follows the sweep direction).
+	let cursor = $derived(ringPoint(accumulatedSweepDeg));
+	// North, expressed in the start-up frame, for orientation.
+	let northPoint = $derived(
+		startHeading === null ? null : ringPoint(shortestAngleDelta(startHeading, 0), R + 7)
+	);
+
+	let accent = $derived(isSweepComplete ? '#10B981' : '#F57C00');
 </script>
 
 <div
 	class="pointer-events-auto flex flex-col items-center gap-1.5 w-full px-4"
 	data-purpose="compass-sweep-tracker"
 >
-	<!-- Semicircular 360° Compass Progress Card -->
+	<!-- 360° Compass & Sweep Card -->
 	<div
-		class="hud-backdrop bg-nordic-panel border border-nordic-border rounded-2xl px-3.5 py-2 flex items-center justify-between w-full shadow-xl"
+		class="hud-backdrop bg-nordic-panel border rounded-2xl px-3.5 py-1.5 flex items-center justify-between w-full shadow-xl transition-[border-color,box-shadow] duration-300 {isSweepComplete
+			? 'border-emerald-500/70 shadow-glow-emerald'
+			: 'border-nordic-border'}"
 	>
-		<!-- Left: Heading Reading -->
+		<!-- Left: Live Heading -->
 		<div class="flex items-center gap-2 min-w-[96px]">
-			<svg class="w-4 h-4 text-amber-450 shrink-0" fill="currentColor" viewBox="0 0 24 24">
+			<svg
+				class="w-4 h-4 shrink-0 transition-transform duration-150 {heading === null
+					? 'text-slate-500'
+					: 'text-amber-450'}"
+				style:transform="rotate({heading === null ? 0 : -heading}deg)"
+				fill="currentColor"
+				viewBox="0 0 24 24"
+				aria-hidden="true"
+			>
 				<polygon points="12,2 19,21 12,17 5,21"></polygon>
 			</svg>
 			<div class="flex flex-col leading-tight">
-				<span class="font-mono text-xs font-extrabold tracking-wider text-white tabular-nums">
-					{String(displayAngle).padStart(3, '0')}° {cardinal}
+				<span
+					class="font-mono text-xs font-extrabold tracking-wider text-white tabular-nums"
+					aria-live="off"
+				>
+					{headingLabel}° <span class="inline-block min-w-[2ch]">{cardinal}</span>
 				</span>
-				<span class="font-mono text-[9px] text-slate-400 uppercase tracking-wider">
-					Kompassriktning
-				</span>
+				{#if isSimulated}
+					<span class="font-mono text-[9px] text-amber-450/90 uppercase tracking-wider">
+						Simulerad kompass
+					</span>
+				{:else if heading === null}
+					<span class="font-mono text-[9px] text-slate-400 uppercase tracking-wider">
+						Söker kompass…
+					</span>
+				{:else}
+					<span class="font-mono text-[9px] text-slate-400 uppercase tracking-wider tabular-nums">
+						Start {startLabel ?? '---'}°
+					</span>
+				{/if}
 			</div>
 		</div>
 
-		<!-- Center: Semicircular 360° Progress Arc -->
-		<div class="relative flex flex-col items-center justify-center">
-			<svg class="w-24 h-12 overflow-visible" viewBox="0 0 100 54" aria-label="360° svepprogress">
-				<!-- Background Semicircular Track -->
-				<path
-					d="M 10 48 A 40 40 0 0 1 90 48"
-					fill="none"
-					stroke="rgba(255,255,255,0.14)"
-					stroke-width="6"
-					stroke-linecap="round"
-				/>
-				<!-- Tick marks along semicircle -->
-				<path
-					d="M 10 48 A 40 40 0 0 1 90 48"
-					fill="none"
-					stroke="rgba(255,255,255,0.2)"
-					stroke-width="1"
-					stroke-dasharray="1 9.47"
-				/>
-				<!-- Active Sweep Progress Arc -->
-				<path
-					d="M 10 48 A 40 40 0 0 1 90 48"
-					fill="none"
-					stroke={progressPercent >= 100 ? '#10B981' : '#F57C00'}
-					stroke-width="6"
-					stroke-linecap="round"
-					stroke-dasharray={ARC_LENGTH}
-					stroke-dashoffset={dashOffset}
-					class="transition-[stroke-dashoffset,stroke] duration-150"
-				/>
-				<!-- Center Readout inside Semicircle -->
+		<!-- Center: Start-anchored 360° Sweep Ring -->
+		<svg
+			class="w-16 h-16 overflow-visible shrink-0"
+			viewBox="0 0 64 64"
+			role="img"
+			aria-label="Svep {Math.round(sweepProgressDeg)} av 360 grader"
+		>
+			<!-- Track -->
+			<circle cx={CX} cy={CY} r={R} fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="5" />
+			<!-- 30° sector ticks -->
+			{#each SECTOR_TICKS as deg (deg)}
+				{@const a = ringPoint(deg, R - 4)}
+				{@const b = ringPoint(deg, R + 4)}
+				<line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="rgba(8,14,26,0.9)" stroke-width="1" />
+			{/each}
+			<!-- Progress (mirrored for counter-clockwise sweeps) -->
+			<circle
+				cx={CX}
+				cy={CY}
+				r={R}
+				fill="none"
+				stroke={accent}
+				stroke-width="5"
+				stroke-linecap={progressRatio > 0 && progressRatio < 1 ? 'round' : 'butt'}
+				stroke-dasharray={CIRC}
+				stroke-dashoffset={dashOffset}
+				transform={isCounterClockwise
+					? `translate(${2 * CX} 0) scale(-1 1) rotate(-90 ${CX} ${CY})`
+					: `rotate(-90 ${CX} ${CY})`}
+				class="transition-[stroke-dashoffset,stroke] duration-150"
+			/>
+			<!-- North reference -->
+			{#if northPoint}
 				<text
-					x="50"
-					y="43"
+					x={northPoint.x}
+					y={northPoint.y}
 					text-anchor="middle"
-					class="fill-white font-mono text-[13px] font-extrabold tabular-nums"
+					dominant-baseline="central"
+					class="fill-slate-400 font-mono text-[7px] font-bold">N</text
 				>
-					{progressPercent}%
-				</text>
-			</svg>
-		</div>
+			{/if}
+			<!-- Start-tree marker at 12 o'clock -->
+			<g class={isApproachingStart ? 'animate-pulse' : ''}>
+				<polygon
+					points="{CX - 4},{CY - R - 10} {CX + 4},{CY - R - 10} {CX},{CY - R - 4}"
+					fill={isSweepComplete || isApproachingStart ? '#10B981' : '#FFFFFF'}
+				/>
+				<line
+					x1={CX}
+					y1={CY - R - 4}
+					x2={CX}
+					y2={CY - R + 4}
+					stroke={isSweepComplete || isApproachingStart ? '#10B981' : '#FFFFFF'}
+					stroke-width="1.5"
+				/>
+			</g>
+			<!-- Current aim -->
+			{#if heading !== null}
+				<circle
+					cx={cursor.x}
+					cy={cursor.y}
+					r="3.5"
+					fill="#FFFFFF"
+					stroke={accent}
+					stroke-width="1.5"
+				/>
+			{/if}
+			<!-- Center readout -->
+			<text
+				x={CX}
+				y={CY - 1}
+				text-anchor="middle"
+				class="fill-white font-mono text-[11px] font-extrabold tabular-nums">{progressPercent}%</text
+			>
+			<text
+				x={CX}
+				y={CY + 9}
+				text-anchor="middle"
+				class="fill-slate-400 font-mono text-[6.5px] tabular-nums"
+				>{Math.round(sweepProgressDeg)}°</text
+			>
+		</svg>
 
-		<!-- Right: Sector & Completion Status -->
-		<div class="flex flex-col items-end min-w-[88px] leading-tight">
+		<!-- Right: Sector Status & Zero Action -->
+		<div class="flex flex-col items-end gap-1 min-w-[88px] leading-tight">
 			<span class="text-[10px] font-mono uppercase font-bold text-slate-200 tabular-nums">
 				Svep {sectorCount}/12
 			</span>
 			<span
-				class="text-[9px] font-mono font-semibold tracking-tight tabular-nums {progressPercent >=
-				100
+				class="text-[9px] font-mono font-semibold tracking-tight tabular-nums {isSweepComplete
 					? 'text-emerald-400'
-					: 'text-amber-450'}"
+					: isApproachingStart
+						? 'text-emerald-300'
+						: 'text-amber-450'}"
 			>
-				{progressPercent >= 100 ? '360° Klart' : `${360 - displayAngle}° kvar`}
+				{isSweepComplete ? '360° Varv klart!' : `${remainingDeg}° kvar`}
 			</span>
+			<button
+				type="button"
+				onclick={onResetSweep}
+				disabled={heading === null}
+				aria-label="Nollställ varv och sätt nuvarande riktning som start"
+				class="mt-0.5 px-1.5 py-0.5 rounded-md border border-white/15 bg-slate-900/70 hover:border-amber-450/60 hover:text-amber-450 disabled:opacity-40 font-mono text-[9px] font-semibold text-slate-300 uppercase tracking-wide active:scale-95 transition cursor-pointer"
+			>
+				Nollställ varv
+			</button>
 		</div>
 	</div>
 
-	<!-- Slope / Inclination Real-Time Correction Badge -->
-	<div
-		class="hud-backdrop bg-slate-900/80 border border-slate-700/60 rounded-full px-3 py-0.5 flex items-center gap-1.5 shadow"
-	>
-		<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-		<span class="font-mono text-[10px] text-slate-200 tabular-nums">
-			Lutning: <strong class="text-white">+{slopeDegrees.toFixed(1)}°</strong> (Auto-kompenserad)
-		</span>
+	<!-- iOS: orientation permission must be granted from a tap -->
+	{#if permissionState === 'prompt'}
+		<button
+			type="button"
+			onclick={onRequestPermission}
+			class="w-full h-10 bg-gradient-to-b from-amber-450 to-amber-550 border-t border-amber-300 text-slate-950 rounded-xl flex items-center justify-center gap-2 shadow-glow-amber active:scale-95 transition cursor-pointer"
+		>
+			<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+				<polygon points="12,2 19,21 12,17 5,21"></polygon>
+			</svg>
+			<span class="font-tech text-sm font-extrabold tracking-wider uppercase">Aktivera kompass</span>
+		</button>
+	{/if}
+
+	<div class="flex items-center gap-1.5">
+		{#if isSweepComplete}
+			<div
+				in:scale={{ start: 0.7, duration: 220 }}
+				class="hud-backdrop bg-emerald-950/80 border border-emerald-500/60 rounded-full px-3 py-0.5 flex items-center gap-1.5 shadow-glow-emerald"
+				role="status"
+			>
+				<svg
+					class="w-3 h-3 text-emerald-400 stroke-[3]"
+					fill="none"
+					stroke="currentColor"
+					viewBox="0 0 24 24"
+					aria-hidden="true"
+				>
+					<polyline points="20 6 9 17 4 12"></polyline>
+				</svg>
+				<span class="font-mono text-[10px] font-bold text-emerald-300 uppercase tracking-wide">
+					360° Varv klart!
+				</span>
+			</div>
+		{:else if permissionState === 'denied'}
+			<span
+				class="hud-backdrop bg-slate-900/80 border border-amber-450/40 rounded-full px-3 py-0.5 font-mono text-[10px] text-amber-300"
+			>
+				Kompass nekad – simulerat läge
+			</span>
+		{/if}
+
+		<!-- Slope / Inclination Real-Time Correction Badge -->
+		<div
+			class="hud-backdrop bg-slate-900/80 border border-slate-700/60 rounded-full px-3 py-0.5 flex items-center gap-1.5 shadow"
+		>
+			<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+			<span class="font-mono text-[10px] text-slate-200 tabular-nums">
+				Lutning: <strong class="text-white">+{slopeDegrees.toFixed(1)}°</strong>
+				{isSweepComplete ? '' : '(Auto-kompenserad)'}
+			</span>
+		</div>
 	</div>
 </div>
