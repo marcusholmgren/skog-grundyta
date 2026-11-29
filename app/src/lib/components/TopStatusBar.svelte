@@ -9,6 +9,8 @@
 		onSpeciesChange: (species: Species) => void;
 		onBafChange: (baf: BafFactor) => void;
 		onCalibrate: () => void;
+		/** When false, the calibration button shows a subtle attention marker. */
+		isCalibrated?: boolean;
 	}
 
 	let {
@@ -18,7 +20,8 @@
 		baf,
 		onSpeciesChange,
 		onBafChange,
-		onCalibrate
+		onCalibrate,
+		isCalibrated = true
 	}: Props = $props();
 
 	let isLevel = $derived(Math.abs(tiltDegrees) <= 1.5);
@@ -84,9 +87,11 @@
 			<button
 				type="button"
 				onclick={onCalibrate}
-				aria-label="Kalibrera relaskop (A4)"
-				title="Kalibrera optisk bredd (A4)"
-				class="hud-backdrop bg-nordic-panel border border-nordic-border hover:border-amber-450/60 px-2.5 py-1 rounded-full flex items-center gap-1 text-slate-200 hover:text-amber-450 transition active:scale-95 shadow-lg cursor-pointer"
+				aria-label={isCalibrated ? 'Kalibrera relaskop (A4)' : 'Kalibrera relaskop (A4) – ej kalibrerat'}
+				title={isCalibrated ? 'Kalibrera optisk bredd (A4)' : 'Ej kalibrerat – använder standard-FOV'}
+				class="relative hud-backdrop bg-nordic-panel border {isCalibrated
+					? 'border-nordic-border'
+					: 'border-amber-450/50'} hover:border-amber-450/60 px-2.5 py-1 rounded-full flex items-center gap-1 text-slate-200 hover:text-amber-450 transition active:scale-95 shadow-lg cursor-pointer"
 			>
 				<svg
 					class="w-3.5 h-3.5 text-amber-450"
@@ -103,6 +108,14 @@
 					></path>
 				</svg>
 				<span class="font-mono text-[10px] font-bold tracking-wider uppercase">KAL</span>
+				{#if !isCalibrated}
+					<span class="absolute -top-0.5 -right-0.5 flex h-2 w-2" aria-hidden="true">
+						<span
+							class="animate-ping-slow absolute inline-flex h-full w-full rounded-full bg-amber-450 opacity-75"
+						></span>
+						<span class="relative inline-flex h-2 w-2 rounded-full bg-amber-450"></span>
+					</span>
+				{/if}
 			</button>
 		</div>
 	</div>

@@ -4,13 +4,21 @@
 	interface Props {
 		baf: BafFactor;
 		species?: Species;
+		/** Exact clear width between the inner edges of the sight lines, CSS px. */
+		gapPx: number;
+		/** Lens FOV (long axis) currently used for the optics. */
+		lensFovDeg: number;
+		isCalibrated: boolean;
+		onCalibrate?: () => void;
 	}
 
-	let { baf, species = 'tall' }: Props = $props();
+	let { baf, species = 'tall', gapPx, lensFovDeg, isCalibrated, onCalibrate }: Props = $props();
 
-	// BAF 2 optical angle is sqrt(2) * BAF 1 optical angle
-	let gapWidthPx = $derived(baf === 1 ? 48 : 68);
+	/** Sight line thickness (matches `border-x-2`); added outside the clear gap so the opening itself is exact. */
+	const LINE_PX = 2;
+
 	let gapRatioLabel = $derived(baf === 1 ? '1:50' : '1:35.4');
+	let outerWidthPx = $derived(gapPx + 2 * LINE_PX);
 </script>
 
 <div
@@ -37,7 +45,7 @@
 
 	<!-- Centered Vertical Amber Sight Lines with Crosshair (Dynamic BAF Gap Width) -->
 	<div
-		style:width="{gapWidthPx}px"
+		style:width="{outerWidthPx}px"
 		class="h-24 border-x-2 border-amber-450 reticle-glow relative flex items-center justify-center transition-[width] duration-200 ease-out"
 	>
 		<!-- Subtle top & bottom bracket caps -->
@@ -75,9 +83,30 @@
 		<span
 			class="absolute -bottom-6 text-[9px] font-mono font-bold text-amber-450 tracking-wider bg-slate-950/85 px-1.5 py-0.5 rounded border border-amber-450/30 whitespace-nowrap tabular-nums"
 		>
-			BAF {baf} • {gapRatioLabel}
+			BAF {baf} • {gapRatioLabel} • {gapPx.toFixed(1)} px
 		</span>
 	</div>
+
+	<!-- FOV Calibration Status Badge -->
+	<button
+		type="button"
+		onclick={onCalibrate}
+		aria-label={isCalibrated
+			? `Synfält kalibrerat till ${lensFovDeg.toFixed(1)} grader. Kalibrera om`
+			: `Okalibrerat synfält, standard ${lensFovDeg.toFixed(0)} grader. Kalibrera`}
+		class="pointer-events-auto absolute -bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2 py-0.5 rounded-full border font-mono text-[9px] tracking-wide tabular-nums whitespace-nowrap bg-slate-950/80 transition active:scale-95 cursor-pointer {isCalibrated
+			? 'border-emerald-500/35 text-emerald-300/90'
+			: 'border-amber-450/40 text-amber-300/90 hover:border-amber-450/70'}"
+	>
+		<span
+			class="w-1.5 h-1.5 rounded-full {isCalibrated ? 'bg-emerald-400' : 'bg-amber-450 animate-pulse'}"
+		></span>
+		{#if isCalibrated}
+			FOV {lensFovDeg.toFixed(1)}° • KALIBRERAD
+		{:else}
+			FOV ~{lensFovDeg.toFixed(0)}° • STANDARD — KALIBRERA
+		{/if}
+	</button>
 
 	<!-- Right Side Stadiametric Range Finder Reading -->
 	<div
